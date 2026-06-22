@@ -61,13 +61,6 @@ export interface ChestDef {
   item: ChestItem;
 }
 
-export interface Warp {
-  toCol: number;
-  toRow: number;
-  tx: number;
-  ty: number;
-}
-
 type RoomKind = 'overworld' | 'dungeon';
 
 interface RoomDef {
@@ -133,95 +126,8 @@ function buildRoom(def: RoomDef): number[][] {
   return tiles;
 }
 
-// ---- ワールド定義（2x2 の地上 + 別座標のダンジョン） ----
+// ---- ダンジョン定義（地上は overworld.ts で無限生成する） ----
 const ROOM_DEFS: Record<string, RoomDef> = {
-  '0,0': {
-    kind: 'overworld',
-    openings: { right: true, down: true },
-    features: [
-      '                ',
-      '                ',
-      '    TT     RR   ',
-      '    TT          ',
-      '          FF    ',
-      '                ',
-      '     RR         ',
-      '                ',
-      '       WW       ',
-      '       WW       ',
-      '                ',
-    ],
-    spawns: [
-      { kind: 'slime', tx: 11, ty: 3 },
-      { kind: 'spitter', tx: 4, ty: 7 },
-    ],
-  },
-  '1,0': {
-    kind: 'overworld',
-    openings: { left: true, down: true },
-    features: [
-      '                ',
-      '                ',
-      '   RR      RR   ',
-      '                ',
-      '      WWWW      ',
-      '      WWWW      ',
-      '      WWWW      ',
-      '                ',
-      '   FF       FF  ',
-      '                ',
-      '                ',
-    ],
-    spawns: [
-      { kind: 'spitter', tx: 3, ty: 8 },
-      { kind: 'spitter', tx: 12, ty: 8 },
-      { kind: 'slime', tx: 12, ty: 2 },
-    ],
-  },
-  '0,1': {
-    kind: 'overworld',
-    openings: { up: true, right: true },
-    features: [
-      '                ',
-      '   T   T   T    ',
-      '                ',
-      '  RR    RR      ',
-      '        RR      ',
-      '                ',
-      '     RR    RR   ',
-      '                ',
-      '   T   T   T    ',
-      '                ',
-      '                ',
-    ],
-    spawns: [
-      { kind: 'slime', tx: 4, ty: 5 },
-      { kind: 'slime', tx: 11, ty: 5 },
-      { kind: 'spitter', tx: 8, ty: 9 },
-    ],
-  },
-  '1,1': {
-    kind: 'overworld',
-    openings: { up: true, left: true },
-    features: [
-      '                ',
-      '    FF  O FF    ',
-      '                ',
-      '   T        T   ',
-      '                ',
-      '                ',
-      '                ',
-      '   T        T   ',
-      '                ',
-      '    FF    FF    ',
-      '                ',
-    ],
-    spawns: [
-      { kind: 'spitter', tx: 5, ty: 5 },
-      { kind: 'slime', tx: 11, ty: 6 },
-    ],
-  },
-  // ---- ダンジョン ----
   '10,11': {
     kind: 'dungeon',
     openings: { up: true },
@@ -306,12 +212,10 @@ const ROOM_DEFS: Record<string, RoomDef> = {
   },
 };
 
-/** 入口/階段のワープ先（ルーム単位）。 */
-const WARPS: Record<string, Warp> = {
-  '1,1': { toCol: 10, toRow: 11, tx: 8, ty: 8 }, // 洞窟→ダンジョン入口
-  '10,11': { toCol: 1, toRow: 1, tx: 8, ty: 3 }, // 階段→地上
-};
+/** 洞窟から入るダンジョン入口（ルーム座標と出現タイル）。 */
+export const DUNGEON_ENTRANCE = { col: 10, row: 11, tx: 8, ty: 8 };
 
+/** ダンジョンの手作りルーム群を提供する。地上は overworld.ts が無限生成する。 */
 export class World {
   private cache = new Map<string, RoomData>();
 
@@ -322,10 +226,6 @@ export class World {
 
   has(col: number, row: number): boolean {
     return ROOM_DEFS[`${col},${row}`] !== undefined;
-  }
-
-  warpAt(col: number, row: number): Warp | null {
-    return WARPS[`${col},${row}`] ?? null;
   }
 
   getRoom(col: number, row: number): RoomData {

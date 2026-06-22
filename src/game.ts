@@ -1,4 +1,4 @@
-import { CANVAS_H, CANVAS_W, HUD_H, SCALE, TILE, VIEW_H, VIEW_W } from './constants';
+import { CANVAS_H, CANVAS_W, COLS, HUD_H, ROWS, SCALE, TILE, VIEW_H, VIEW_W } from './constants';
 import type { Dir } from './constants';
 import { BOMB_DAMAGE, Bomb } from './bomb';
 import { Chest } from './chest';
@@ -27,20 +27,22 @@ import {
 import type { Ctx } from './gfx';
 import { rectsOverlap } from './geom';
 import { Input } from './input';
+import { Overworld } from './overworld';
 import { MAX_HEALTH, Player } from './player';
 import { Projectile } from './projectile';
 import { Sound } from './sound';
-import { Tile, World } from './world';
+import { DUNGEON_ENTRANCE, Tile, World } from './world';
+import type { RoomData } from './world';
 
 const SWORD_DAMAGE = 1;
 const ARROW_DAMAGE = 2;
-const ROCK_DAMAGE = 2; // 敵の投石ダメージ（半ハート単位）
-const TRANSITION_TIME = 0.45; // 秒
+const ROCK_DAMAGE = 2;
+const TRANSITION_TIME = 0.45;
 const WARP_FLASH = 0.32;
-const START_COL = 0;
-const START_ROW = 0;
+const WARP_COOLDOWN = 0.5;
 
 type State = 'title' | 'play' | 'transition' | 'dead' | 'win';
+type Layer = 'overworld' | 'dungeon';
 type PickupType = 'heart' | 'rupee';
 
 interface Pickup {
@@ -63,15 +65,25 @@ interface Transition {
   ey: number;
 }
 
+interface ReturnPoint {
+  col: number;
+  row: number;
+  tx: number;
+  ty: number;
+}
+
 export class Game {
   private ctx: Ctx;
   private input = new Input();
   private world = new World();
+  private overworld = new Overworld(1);
   private sound = new Sound();
 
   private state: State = 'title';
-  private col = START_COL;
-  private row = START_ROW;
+  private layer: Layer = 'overworld';
+  private seed = 1;
+  private col = 0;
+  private row = 0;
   private tiles: number[][];
   private player: Player;
   private enemies: Enemy[] = [];
@@ -82,7 +94,9 @@ export class Game {
   private cleared = new Set<string>();
   private openedChests = new Set<string>();
   private transition: Transition | null = null;
+  private returnPoint: ReturnPoint | null = null;
   private flashTimer = 0;
+  private warpCooldown = 0;
 
   private time = 0;
   private last = 0;
@@ -97,7 +111,7 @@ export class Game {
     ctx.imageSmoothingEnabled = false;
     this.ctx = ctx;
 
-    this.tiles = this.world.getRoom(this.col, this.row).tiles;
+    this.tiles = this.overworld.getChunk(0, 0).tiles;
     this.player = new Player(VIEW_W / 2 - 6, VIEW_H / 2 - 6);
   }
 
@@ -113,44 +127,57 @@ export class Game {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  /** 1フレーム分の更新・描画。 */
   private frame(dt: number): void {
     this.time += dt;
     if (this.flashTimer > 0) this.flashTimer -= dt;
+    if (this.warpCooldown > 0) this.warpCooldown -= dt;
     this.update(dt);
     this.render();
     this.input.endFrame();
   }
 
-  /**
-   * テスト/検証用フック。ヘッドレス環境では requestAnimationFrame が
-   * 停止するため、固定dtでNフレーム手動実行できるようにする。
-   */
+  /** テスト/検証用フック（ヘッドレスでrAFが止まるため手動ステップ実行）。 */
   debugStep(frames: number, dt = 1 / 60): void {
     for (let i = 0; i < frames; i++) this.frame(dt);
   }
 
   private newGame(): void {
     this.sound.resume();
+    this.seed = (Math.floor(Math.random() * 0xffffffff) || 1) >>> 0;
+    this.overworld.reset(this.seed);
     this.world.reset();
     this.cleared.clear();
     this.openedChests.clear();
-    this.col = START_COL;
-    this.row = START_ROW;
-    this.tiles = this.world.getRoom(this.col, this.row).tiles;
-    this.player = new Player(VIEW_W / 2 - 6, VIEW_H / 2 - 6);
+    this.layer = 'overworld';
+    this.col = 0;
+    this.row = 0;
+    this.returnPoint = null;
+    this.warpCooldown = 0;
+    this.tiles = this.getRoomData(0, 0).tiles;
+    const spot = Overworld.findWalkable(this.tiles, Math.floor(COLS / 2), Math.floor(ROWS / 2));
+    this.player = new Player(spot.tx * TILE + 2, spot.ty * TILE + 2);
     this.enterRoom();
     this.state = 'play';
     this.sound.startBgm();
   }
 
+  private getRoomData(col: number, row: number): RoomData {
+    return this.layer === 'overworld'
+      ? this.overworld.getChunk(col, row)
+      : this.world.getRoom(col, row);
+  }
+
+  private hasNeighbor(col: number, row: number): boolean {
+    return this.layer === 'overworld' ? true : this.world.has(col, row);
+  }
+
   /** 現在の部屋の敵・宝箱を読み込み、その場限りのエンティティを初期化する。 */
   private enterRoom(): void {
-    const room = this.world.getRoom(this.col, this.row);
-    const key = `${this.col},${this.row}`;
-    this.enemies = this.cleared.has(key)
-      ? []
-      : room.spawns.map((s) => new Enemy(s.kind, s.tx, s.ty));
+    const room = this.getRoomData(this.col, this.row);
+    const key = `${this.layer},${this.col},${this.row}`;
+    // 地上は毎回（決定論的に）湧く。ダンジョンは一度倒したら湧かない。
+    const spawn = this.layer === 'overworld' || !this.cleared.has(key);
+    this.enemies = spawn ? room.spawns.map((s) => new Enemy(s.kind, s.tx, s.ty)) : [];
     this.chests = room.chests.map((c) => {
       const chest = new Chest(c.tx, c.ty, c.item);
       if (this.openedChests.has(`${key},${c.tx},${c.ty}`)) chest.open = true;
@@ -206,7 +233,6 @@ export class Game {
 
     this.player.update(dt, this.input, this.tiles);
 
-    // 剣の当たり判定→敵へ。
     const hb = this.player.attackHitbox();
     if (hb) {
       const pc = this.player.center();
@@ -218,7 +244,6 @@ export class Game {
       }
     }
 
-    // 敵更新＋接触ダメージ。
     for (const e of this.enemies) {
       if (e.dead) continue;
       e.update(dt, this.player, this.tiles, (cx, cy, dir) => this.spawnRock(cx, cy, dir));
@@ -321,7 +346,6 @@ export class Game {
       this.player.hit(1, center);
       this.sound.hurt();
     }
-    // ひび割れ壁を破壊。
     let broke = false;
     const tx0 = Math.floor(blast.x / TILE);
     const tx1 = Math.floor((blast.x + blast.w) / TILE);
@@ -345,7 +369,9 @@ export class Game {
     for (const chest of this.chests) {
       if (chest.open || !rectsOverlap(pr, chest.rect())) continue;
       chest.open = true;
-      this.openedChests.add(`${this.col},${this.row},${chest.x / TILE},${chest.y / TILE}`);
+      this.openedChests.add(
+        `${this.layer},${this.col},${this.row},${chest.x / TILE},${chest.y / TILE}`
+      );
       this.grantChest(chest.item);
     }
   }
@@ -414,8 +440,10 @@ export class Game {
     }
   }
 
+  /** ダンジョンの部屋を初制覇したら報酬ハート。地上（無限）は対象外。 */
   private checkRoomCleared(): void {
-    const key = `${this.col},${this.row}`;
+    if (this.layer !== 'dungeon') return;
+    const key = `${this.layer},${this.col},${this.row}`;
     if (this.cleared.has(key)) return;
     const room = this.world.getRoom(this.col, this.row);
     if (room.spawns.length > 0 && this.enemies.length === 0) {
@@ -424,35 +452,56 @@ export class Game {
     }
   }
 
+  private placePlayerAtTile(tx: number, ty: number): void {
+    this.player.x = tx * TILE + (TILE - this.player.w) / 2;
+    this.player.y = ty * TILE + (TILE - this.player.h) / 2;
+  }
+
+  /** 洞窟（地上→ダンジョン）／階段（ダンジョン→地上）のワープ。 */
   private checkWarp(): void {
-    const warp = this.world.warpAt(this.col, this.row);
-    if (!warp) return;
+    if (this.warpCooldown > 0) return;
     const c = this.player.center();
     const tx = Math.floor(c.x / TILE);
     const ty = Math.floor(c.y / TILE);
     const t = this.tiles[ty]?.[tx];
-    if (t === Tile.CAVE || t === Tile.STAIRS) {
-      this.col = warp.toCol;
-      this.row = warp.toRow;
-      this.tiles = this.world.getRoom(warp.toCol, warp.toRow).tiles;
-      this.player.x = warp.tx * TILE + (TILE - this.player.w) / 2;
-      this.player.y = warp.ty * TILE + (TILE - this.player.h) / 2;
-      this.enterRoom();
-      this.flashTimer = WARP_FLASH;
-      this.sound.door();
+
+    if (this.layer === 'overworld' && t === Tile.CAVE) {
+      this.returnPoint = { col: this.col, row: this.row, tx, ty };
+      this.layer = 'dungeon';
+      this.col = DUNGEON_ENTRANCE.col;
+      this.row = DUNGEON_ENTRANCE.row;
+      this.tiles = this.getRoomData(this.col, this.row).tiles;
+      this.placePlayerAtTile(DUNGEON_ENTRANCE.tx, DUNGEON_ENTRANCE.ty);
+      this.afterWarp();
+    } else if (this.layer === 'dungeon' && t === Tile.STAIRS) {
+      const rp = this.returnPoint ?? { col: 0, row: 0, tx: 8, ty: 5 };
+      this.layer = 'overworld';
+      this.col = rp.col;
+      this.row = rp.row;
+      this.tiles = this.getRoomData(this.col, this.row).tiles;
+      const spot = Overworld.findWalkable(this.tiles, rp.tx, rp.ty);
+      this.placePlayerAtTile(spot.tx, spot.ty);
+      this.afterWarp();
     }
+  }
+
+  private afterWarp(): void {
+    this.enterRoom();
+    this.flashTimer = WARP_FLASH;
+    this.warpCooldown = WARP_COOLDOWN;
+    this.sound.door();
   }
 
   private checkRoomExit(): void {
     const mv = this.input.moveDir();
     const p = this.player;
-    if (mv.x > 0 && p.x + p.w >= VIEW_W - 1 && this.world.has(this.col + 1, this.row)) {
+    if (mv.x > 0 && p.x + p.w >= VIEW_W - 1 && this.hasNeighbor(this.col + 1, this.row)) {
       this.beginTransition('right');
-    } else if (mv.x < 0 && p.x <= 1 && this.world.has(this.col - 1, this.row)) {
+    } else if (mv.x < 0 && p.x <= 1 && this.hasNeighbor(this.col - 1, this.row)) {
       this.beginTransition('left');
-    } else if (mv.y > 0 && p.y + p.h >= VIEW_H - 1 && this.world.has(this.col, this.row + 1)) {
+    } else if (mv.y > 0 && p.y + p.h >= VIEW_H - 1 && this.hasNeighbor(this.col, this.row + 1)) {
       this.beginTransition('down');
-    } else if (mv.y < 0 && p.y <= 1 && this.world.has(this.col, this.row - 1)) {
+    } else if (mv.y < 0 && p.y <= 1 && this.hasNeighbor(this.col, this.row - 1)) {
       this.beginTransition('up');
     }
   }
@@ -480,7 +529,7 @@ export class Game {
     this.transition = {
       dir,
       from: this.tiles,
-      to: this.world.getRoom(toCol, toRow).tiles,
+      to: this.getRoomData(toCol, toRow).tiles,
       toCol,
       toRow,
       p: 0,
@@ -625,7 +674,6 @@ export class Game {
     ctx.fillStyle = '#2a2a45';
     ctx.fillRect(0, HUD_H - 2, CANVAS_W, 2);
 
-    // ハート。
     for (let i = 0; i < MAX_HEALTH / 2; i++) {
       const h = this.player.health;
       let kind: 'full' | 'half' | 'empty' = 'empty';
@@ -639,8 +687,13 @@ export class Game {
     ctx.textAlign = 'left';
     const midY = HUD_H / 2 + 1;
 
+    // 現在地（無限の手応えを伝える座標表示）。
+    ctx.fillStyle = '#6f6f96';
+    const where = this.layer === 'dungeon' ? 'DUNGEON' : `(${this.col},${this.row})`;
+    ctx.fillText(where, 42, midY);
+
     // 装備中サブアイテム。
-    const slotX = 92;
+    const slotX = 96;
     ctx.fillStyle = '#0e0e1c';
     ctx.fillRect(slotX, 5, 14, 14);
     ctx.strokeStyle = '#3a3a5a';
@@ -656,12 +709,10 @@ export class Game {
       ctx.fillText(`${p.arrows}`, slotX + 17, midY);
     }
 
-    // 鍵。
-    drawKey(ctx, 148, 6);
+    drawKey(ctx, 150, 6);
     ctx.fillStyle = PAL.key;
-    ctx.fillText(`x${p.keys}`, 160, midY);
+    ctx.fillText(`x${p.keys}`, 162, midY);
 
-    // ルピー。
     drawRupee(ctx, CANVAS_W - 56, 4);
     ctx.fillStyle = PAL.rupeeGreen;
     ctx.fillText(`x${p.rupees}`, CANVAS_W - 42, midY);
@@ -669,7 +720,7 @@ export class Game {
 
   private drawTitle(): void {
     const ctx = this.ctx;
-    this.drawRoom(this.world.getRoom(0, 0).tiles, 0, HUD_H);
+    this.drawRoom(this.overworld.getChunk(0, 0).tiles, 0, HUD_H);
     ctx.fillStyle = 'rgba(8,8,20,0.72)';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
@@ -680,13 +731,13 @@ export class Game {
     ctx.fillText('ちいさな勇者の伝説', CANVAS_W / 2, CANVAS_H / 2 - 24);
     ctx.fillStyle = '#9ad1ff';
     ctx.font = '9px monospace';
-    ctx.fillText('見下ろし型2Dアクション', CANVAS_W / 2, CANVAS_H / 2 - 2);
+    ctx.fillText('無限に広がる見下ろし2Dアクション', CANVAS_W / 2, CANVAS_H / 2 - 2);
     ctx.fillStyle = this.time % 1 < 0.6 ? '#ffffff' : '#888';
     ctx.font = '10px monospace';
     ctx.fillText('PRESS Z / SPACE', CANVAS_W / 2, CANVAS_H / 2 + 22);
     ctx.fillStyle = '#7a7a96';
     ctx.font = '8px monospace';
-    ctx.fillText('洞窟の『勇者の証』を探せ', CANVAS_W / 2, CANVAS_H / 2 + 40);
+    ctx.fillText('世界を歩き 洞窟の『勇者の証』を探せ', CANVAS_W / 2, CANVAS_H / 2 + 40);
     ctx.fillStyle = '#5a5a78';
     ctx.fillText('剣Z  道具X  持替C  音M', CANVAS_W / 2, CANVAS_H / 2 + 54);
   }
