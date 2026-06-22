@@ -236,7 +236,7 @@ export class Game {
     this.updatePickups(dt);
     this.checkRoomCleared();
 
-    if (this.player.hasTriforce) {
+    if (this.player.hasEmblem) {
       this.sound.stopBgm();
       this.state = 'win';
       return;
@@ -366,7 +366,7 @@ export class Game {
       p.keys += 1;
       this.sound.chest();
     } else {
-      p.hasTriforce = true; // triforce → クリア
+      p.hasEmblem = true; // 勇者の証 → クリア
     }
   }
 
@@ -527,7 +527,7 @@ export class Game {
       this.drawOverlay(
         'QUEST COMPLETE!',
         '#ffe066',
-        `トライフォース獲得！ ルピー: ${this.player.rupees}`
+        `勇者の証を手にした！ ルピー: ${this.player.rupees}`
       );
   }
 
@@ -676,8 +676,8 @@ export class Game {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffe066';
-    ctx.font = 'bold 20px monospace';
-    ctx.fillText('MINI ZELDA', CANVAS_W / 2, CANVAS_H / 2 - 24);
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('ちいさな勇者の伝説', CANVAS_W / 2, CANVAS_H / 2 - 24);
     ctx.fillStyle = '#9ad1ff';
     ctx.font = '9px monospace';
     ctx.fillText('見下ろし型2Dアクション', CANVAS_W / 2, CANVAS_H / 2 - 2);
@@ -686,7 +686,7 @@ export class Game {
     ctx.fillText('PRESS Z / SPACE', CANVAS_W / 2, CANVAS_H / 2 + 22);
     ctx.fillStyle = '#7a7a96';
     ctx.font = '8px monospace';
-    ctx.fillText('洞窟のトライフォースを探せ', CANVAS_W / 2, CANVAS_H / 2 + 40);
+    ctx.fillText('洞窟の『勇者の証』を探せ', CANVAS_W / 2, CANVAS_H / 2 + 40);
     ctx.fillStyle = '#5a5a78';
     ctx.fillText('剣Z  道具X  持替C  音M', CANVAS_W / 2, CANVAS_H / 2 + 54);
   }

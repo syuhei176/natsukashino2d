@@ -235,8 +235,8 @@ export function drawSlime(ctx: Ctx, ox: number, oy: number, bob: number, flash: 
   px(ctx, ox + 9, top + 3, 2, 2, PAL.eye);
 }
 
-/** オクトロック風の敵。dir で向きを表現。 */
-export function drawOctorok(ctx: Ctx, ox: number, oy: number, dir: Dir, flash: boolean): void {
+/** 投石する敵（スピッター）。dir で向きを表現。 */
+export function drawSpitter(ctx: Ctx, ox: number, oy: number, dir: Dir, flash: boolean): void {
   const body = flash ? '#ffffff' : PAL.octo;
   const dark = flash ? '#ffffff' : PAL.octoDark;
   px(ctx, ox + 3, oy + 15, 10, 1, 'rgba(0,0,0,0.25)');

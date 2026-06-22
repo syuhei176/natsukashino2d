@@ -47,14 +47,14 @@ const CHAR_TO_TILE: Record<string, TileType> = {
   ' ': Tile.GRASS,
 };
 
-export type EnemyKind = 'slime' | 'octorok';
+export type EnemyKind = 'slime' | 'spitter';
 export interface Spawn {
   kind: EnemyKind;
   tx: number;
   ty: number;
 }
 
-export type ChestItem = 'bombs' | 'bow' | 'key' | 'triforce';
+export type ChestItem = 'bombs' | 'bow' | 'key' | 'emblem';
 export interface ChestDef {
   tx: number;
   ty: number;
@@ -153,7 +153,7 @@ const ROOM_DEFS: Record<string, RoomDef> = {
     ],
     spawns: [
       { kind: 'slime', tx: 11, ty: 3 },
-      { kind: 'octorok', tx: 4, ty: 7 },
+      { kind: 'spitter', tx: 4, ty: 7 },
     ],
   },
   '1,0': {
@@ -173,8 +173,8 @@ const ROOM_DEFS: Record<string, RoomDef> = {
       '                ',
     ],
     spawns: [
-      { kind: 'octorok', tx: 3, ty: 8 },
-      { kind: 'octorok', tx: 12, ty: 8 },
+      { kind: 'spitter', tx: 3, ty: 8 },
+      { kind: 'spitter', tx: 12, ty: 8 },
       { kind: 'slime', tx: 12, ty: 2 },
     ],
   },
@@ -197,7 +197,7 @@ const ROOM_DEFS: Record<string, RoomDef> = {
     spawns: [
       { kind: 'slime', tx: 4, ty: 5 },
       { kind: 'slime', tx: 11, ty: 5 },
-      { kind: 'octorok', tx: 8, ty: 9 },
+      { kind: 'spitter', tx: 8, ty: 9 },
     ],
   },
   '1,1': {
@@ -217,7 +217,7 @@ const ROOM_DEFS: Record<string, RoomDef> = {
       '                ',
     ],
     spawns: [
-      { kind: 'octorok', tx: 5, ty: 5 },
+      { kind: 'spitter', tx: 5, ty: 5 },
       { kind: 'slime', tx: 11, ty: 6 },
     ],
   },
@@ -238,7 +238,7 @@ const ROOM_DEFS: Record<string, RoomDef> = {
       '        >       ',
       '                ',
     ],
-    spawns: [{ kind: 'octorok', tx: 4, ty: 7 }],
+    spawns: [{ kind: 'spitter', tx: 4, ty: 7 }],
     chests: [{ tx: 4, ty: 4, item: 'bombs' }],
   },
   '10,10': {
@@ -261,7 +261,7 @@ const ROOM_DEFS: Record<string, RoomDef> = {
     ],
     spawns: [
       { kind: 'slime', tx: 5, ty: 4 },
-      { kind: 'octorok', tx: 10, ty: 6 },
+      { kind: 'spitter', tx: 10, ty: 6 },
       { kind: 'slime', tx: 6, ty: 7 },
     ],
     chests: [{ tx: 8, ty: 5, item: 'key' }],
@@ -282,8 +282,8 @@ const ROOM_DEFS: Record<string, RoomDef> = {
       '  ##        ##  ',
       '                ',
     ],
-    spawns: [{ kind: 'octorok', tx: 4, ty: 4 }],
-    chests: [{ tx: 8, ty: 4, item: 'triforce' }],
+    spawns: [{ kind: 'spitter', tx: 4, ty: 4 }],
+    chests: [{ tx: 8, ty: 4, item: 'emblem' }],
   },
   '11,10': {
     kind: 'dungeon',

@@ -35,7 +35,7 @@ export class Player {
   keys = 0;
   hasBow = false;
   hasBombBag = false;
-  hasTriforce = false;
+  hasEmblem = false;
   equipped: SubItem | null = null;
 
   private attackTimer = 0;

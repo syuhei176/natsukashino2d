@@ -1,6 +1,6 @@
 import { TILE } from './constants';
 import type { Dir } from './constants';
-import { drawOctorok, drawSlime } from './gfx';
+import { drawSpitter, drawSlime } from './gfx';
 import type { Ctx } from './gfx';
 import type { Rect } from './geom';
 import { World } from './world';
@@ -21,7 +21,7 @@ interface Stats {
 }
 const STATS: Record<EnemyKind, Stats> = {
   slime: { hp: 2, speed: 60, touchDamage: 1 },
-  octorok: { hp: 2, speed: 46, touchDamage: 2 },
+  spitter: { hp: 2, speed: 46, touchDamage: 2 },
 };
 
 export class Enemy {
@@ -48,7 +48,7 @@ export class Enemy {
   private hopping = false;
   private moveX = 0;
   private moveY = 0;
-  private shootTimer = 1.5 + Math.random() * 2; // オクトロックの投石間隔
+  private shootTimer = 1.5 + Math.random() * 2; // スピッターの投石間隔
 
   constructor(kind: EnemyKind, tx: number, ty: number) {
     this.kind = kind;
@@ -90,7 +90,7 @@ export class Enemy {
     }
 
     if (this.kind === 'slime') this.updateSlime(dt, player, tiles);
-    else this.updateOctorok(dt, tiles, onShoot);
+    else this.updateSpitter(dt, tiles, onShoot);
   }
 
   private updateSlime(dt: number, player: Player, tiles: number[][]): void {
@@ -119,7 +119,7 @@ export class Enemy {
     }
   }
 
-  private updateOctorok(
+  private updateSpitter(
     dt: number,
     tiles: number[][],
     onShoot?: (cx: number, cy: number, dir: Dir) => void
@@ -197,7 +197,7 @@ export class Enemy {
       const bob = this.hopping ? this.hopProgress : 0;
       drawSlime(ctx, ox, oy, bob, this.flash);
     } else {
-      drawOctorok(ctx, ox, oy, this.dir, this.flash);
+      drawSpitter(ctx, ox, oy, this.dir, this.flash);
     }
   }
 }
